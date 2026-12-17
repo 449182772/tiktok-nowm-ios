@@ -1,0 +1,69 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: |
+          unzip -q tiktok-nowm-ios.zip -d project
+          ls -la project/tiktok-nowm-ios
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: project/tiktok-nowm-ios
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: project/tiktok-nowm-ios
+        run: |
+          xcodebuild \
+            -project TikTokNoWM.xcodeproj \
+            -scheme TikTokNoWM \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: project/tiktok-nowm-ios
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/TikTokNoWM.app"
+          ls -la "$APP"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build
+          zip -qry TikTokNoWM-unsigned.ipa Payload
+          ls -lh TikTokNoWM-unsigned.ipa
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TikTokNoWM-unsigned-ipa
+          path: project/tiktok-nowm-ios/build/TikTokNoWM-unsigned.ipa
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" \
+            project/tiktok-nowm-ios/build/TikTokNoWM-unsigned.ipa \
+            --title "Unsigned IPA build ${{ github.run_number }}" \
+            --notes "Built from ${{ github.sha }}"
