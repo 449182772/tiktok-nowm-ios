@@ -18,6 +18,7 @@ jobs:
       - name: Unpack project
         run: |
           unzip -q tiktok-nowm-ios.zip -d project
+          ls -la project
           ls -la project/tiktok-nowm-ios
 
       - name: Install XcodeGen
